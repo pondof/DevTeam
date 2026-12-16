@@ -50,7 +50,7 @@
     "gemini": {
       "enabled": true,
       "review_model": "gemini-4-hydrogen-high",
-      "bulk_model": "gemini-3.8-flash-medium",
+      "bulk_model": "gemini-4-hydrogen-low",
       "overflow_model": "gemini-4-hydrogen-medium",
       "review_tasks": "risky",
       "timeout": "900s"
