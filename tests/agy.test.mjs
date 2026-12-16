@@ -61,6 +61,7 @@ function withTask(ctx) {
 
 const flag = (argv, name) => argv[argv.indexOf(name) + 1];
 const grantsOf = (argv) => JSON.parse(flag(argv, '--settings')).permissions.allow;
+const fileGrantsOf = (argv) => grantsOf(argv).filter((x) => /^(read|write)_file\(/.test(x));
 
 // ---------------- self-test / availability ----------------
 test('self-test: ok with agy, unavailable without it', () => {
@@ -92,7 +93,7 @@ test('review: structured verdict, read-only grants, accept-edits mode, diff and 
   assert.equal(flag(call, '--mode'), 'accept-edits', 'plan mode denies every command');
   assert.ok(call.includes('--sandbox'));
   const grants = grantsOf(call);
-  assert.ok(grants.some((x) => x === `read_file(${ctx.dir}/**)`));
+  assert.ok(grants.includes(`read_file(${ctx.dir})`));
   assert.ok(grants.includes('command(git diff)') && grants.includes('command(cat)'));
   assert.ok(!grants.some((x) => x.startsWith('write_file')), 'reviews get no write grant');
   assert.match(flag(call, '-p'), /Shell access is limited to read-only commands/);
@@ -121,6 +122,26 @@ test('map: writes .team/context/map.md stamped with HEAD, then reports fresh', (
   assert.match(map, /fake map/);
   assert.equal(ctx.agy(['map'], 'ok').json.status, 'fresh');
   assert.equal(ctx.calls().length, 1, 'a fresh map costs no agy call');
+});
+
+// ---------------- file grants ----------------
+// agy does not support globs in file grants: up to 1.5.21 they broke its sandbox ("globs not supported in
+// readonly path"), and since 1.5.22 they are ignored, so reads outside the cwd are denied and abort the run.
+test('file grants are plain directories, never globs (map, review, run)', () => {
+  const ctx = setup();
+  const { runDir, wt } = withTask(ctx);
+  ctx.agy(['map'], 'ok');
+  ctx.agy(['review', '--kind', 'task', '--run', runDir, '--task', 'D1'], 'ok');
+  const r = ctx.agy(['run', '--run', runDir, '--task', 'D1'], 'edit', wt).json;
+  const calls = ctx.calls().map((c) => fileGrantsOf(c.argv));
+  assert.equal(calls.length, 3);
+  for (const grants of calls) {
+    assert.ok(grants.length > 0);
+    for (const x of grants) assert.doesNotMatch(x, /[*?[\]]/, x);
+  }
+  assert.ok(calls[2].includes(`write_file(${r.worktree})`), 'the task worktree is writable');
+  assert.ok(calls[2].includes(`read_file(${runDir})`), 'the run directory is readable');
+  assert.equal(calls[2].filter((x) => x.startsWith('write_file(')).length, 1, 'nothing else is writable');
 });
 
 // ---------------- run (overflow implementer) ----------------

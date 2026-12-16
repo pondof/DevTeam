@@ -42,8 +42,9 @@ function grantPaths(dir) {
   return [...out];
 }
 
+/** Grant plain directories (agy covers everything below them). agy's sandbox does not support globs such as `dir/**`. */
 function grants(kind, dirs) {
-  return dirs.flatMap((d) => grantPaths(d)).map((d) => `${kind}(${d}/**)`);
+  return dirs.flatMap((d) => grantPaths(d)).map((d) => `${kind}(${d})`);
 }
 
 /** Run agy once in print mode. Returns {ok, response, structured, usage, denied, reason}. */
