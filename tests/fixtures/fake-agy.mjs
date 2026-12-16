@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const argv = process.argv.slice(2);
-if (process.env.FAKE_AGY_LOG) fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({ argv, cwd: process.cwd() }) + '\n');
+if (process.env.FAKE_AGY_LOG) fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({ argv, cwd: process.cwd(), developerDir: process.env.DEVELOPER_DIR || '' }) + '\n');
 const mode = process.env.FAKE_AGY_MODE || 'ok';
 const ok = (extra) => {
   process.stdout.write(JSON.stringify({ conversation_id: 'fake', status: 'SUCCESS', response: '', duration_seconds: 0.1, num_turns: 1, usage: { total_tokens: 1 }, ...extra }) + '\n');

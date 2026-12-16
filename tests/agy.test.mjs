@@ -60,7 +60,8 @@ function withTask(ctx) {
 }
 
 const flag = (argv, name) => argv[argv.indexOf(name) + 1];
-const grantsOf = (argv) => JSON.parse(flag(argv, '--settings')).permissions.allow;
+const settingsOf = (argv) => JSON.parse(flag(argv, '--settings'));
+const grantsOf = (argv) => settingsOf(argv).permissions.allow;
 const fileGrantsOf = (argv) => grantsOf(argv).filter((x) => /^(read|write)_file\(/.test(x));
 
 // ---------------- self-test / availability ----------------
@@ -94,9 +95,8 @@ test('review: structured verdict, read-only grants, accept-edits mode, diff and 
   assert.ok(call.includes('--sandbox'));
   const grants = grantsOf(call);
   assert.ok(grants.includes(`read_file(${ctx.dir})`));
-  assert.ok(grants.includes('command(git diff)') && grants.includes('command(cat)'));
   assert.ok(!grants.some((x) => x.startsWith('write_file')), 'reviews get no write grant');
-  assert.match(flag(call, '-p'), /Shell access is limited to read-only commands/);
+  assert.match(flag(call, '-p'), /sandbox that cannot write to the repository/);
   assert.ok(fs.existsSync(path.join(runDir, 'tasks', 'D1', 'agy-task.diff')));
   assert.ok(fs.existsSync(path.join(runDir, 'tasks', 'D1', 'agy-brief.md')));
   assert.equal(ctx.agy(['review', '--kind', 'task', '--run', runDir, '--task', 'D1'], 'changes').json.findings[0].severity, 'major');
@@ -142,6 +142,37 @@ test('file grants are plain directories, never globs (map, review, run)', () => 
   assert.ok(calls[2].includes(`write_file(${r.worktree})`), 'the task worktree is writable');
   assert.ok(calls[2].includes(`read_file(${runDir})`), 'the run directory is readable');
   assert.equal(calls[2].filter((x) => x.startsWith('write_file(')).length, 1, 'nothing else is writable');
+});
+
+// ---------------- sandbox ----------------
+// Any command(...) grant also approves that command with BypassSandbox=true, i.e. outside the sandbox, and agy
+// ignores deny rules for it. Only proceed-in-sandbox without command grants keeps every command inside.
+test('no command can leave the sandbox, and maps and reviews cannot write to the repository', () => {
+  const ctx = setup();
+  const { runDir, wt } = withTask(ctx);
+  ctx.agy(['self-test'], 'ok');
+  ctx.agy(['map'], 'ok');
+  ctx.agy(['review', '--kind', 'task', '--run', runDir, '--task', 'D1'], 'ok');
+  ctx.agy(['run', '--run', runDir, '--task', 'D1'], 'edit', wt);
+  const calls = ctx.calls();
+  assert.equal(calls.length, 4);
+  for (const { argv } of calls) {
+    assert.ok(argv.includes('--sandbox'));
+    assert.equal(settingsOf(argv).toolPermission, 'proceed-in-sandbox');
+    assert.deepEqual(grantsOf(argv).filter((x) => x.startsWith('command')), []);
+  }
+  const [, map, review, run] = calls.map((c) => c.argv);
+  for (const argv of [map, review]) assert.ok(settingsOf(argv).permissions.deny.includes(`write_file(${ctx.dir})`), 'the repository is read-only');
+  for (const argv of [map, review, run]) assert.match(flag(argv, '-p'), /Never set BypassSandbox/);
+});
+
+// macOS: git is an xcode-select shim that reads a link the sandbox blocks, unless DEVELOPER_DIR is set.
+test('agy gets DEVELOPER_DIR on macOS so git works inside the sandbox', { skip: process.platform !== 'darwin' }, () => {
+  const ctx = setup();
+  ctx.agy(['map'], 'ok', ctx.dir, { DEVELOPER_DIR: '' });
+  assert.equal(ctx.calls()[0].developerDir, spawnSync('xcode-select', ['-p'], { encoding: 'utf8' }).stdout.trim());
+  ctx.agy(['map', '--force'], 'ok', ctx.dir, { DEVELOPER_DIR: '/custom/dev' });
+  assert.equal(ctx.calls()[1].developerDir, '/custom/dev', 'an explicit choice is kept');
 });
 
 // ---------------- run (overflow implementer) ----------------
