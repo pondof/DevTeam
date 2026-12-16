@@ -113,7 +113,7 @@ Make your linters and formatters ignore `.devteam/` and `.team/` (biome: `vcs.us
 ### Where Gemini works
 `devteam-agy run` (overflow tasks) does not edit inside `.claude/worktrees/`. It creates a sibling worktree under `~/.cache/devteam/worktrees/<repo>/` from the same commit, because agy did not reliably persist writes under the repo's ignored `.claude/` directory. The branch it commits to is what the integrator merges, and `devteam run collect --prune` removes the worktree afterwards. Maps and reviews run in agy's `accept-edits` mode, because `plan` mode denies every shell command. A `write_file` deny on the repository keeps them read-only, shell commands included. A Gemini task that commits no file changes is reported `failed`, never `done`.
 
-File grants are plain directories (`read_file(/path/to/dir)`), which cover everything below them. Do not use globs: agy up to 1.5.21 fails every sandboxed command on them ("globs not supported in readonly path"), and later versions ignore them, so reads outside the worktree are denied. Whatever Gemini checks itself, the wrapper still runs the gate and feeds failures back for one retry.
+File grants are plain directories (`read_file(/path/to/dir)`), which cover everything below them. Do not use globs: agy up to 1.5.21 fails every sandboxed command on them ("globs not supported in readonly path"), and later versions ignore them, so reads outside the worktree are denied. Task runs can also read the main checkout's `.git` (never write it), because a worktree keeps its git metadata there. Whatever Gemini checks itself, the wrapper still runs the gate and feeds failures back for one retry.
 
 ## Adding a role
 

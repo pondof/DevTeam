@@ -141,6 +141,7 @@ test('file grants are plain directories, never globs (map, review, run)', () => 
   }
   assert.ok(calls[2].includes(`write_file(${r.worktree})`), 'the task worktree is writable');
   assert.ok(calls[2].includes(`read_file(${runDir})`), 'the run directory is readable');
+  assert.ok(calls[2].includes(`read_file(${path.join(ctx.dir, '.git')})`), 'git works in the task worktree: its metadata lives in the main .git');
   assert.equal(calls[2].filter((x) => x.startsWith('write_file(')).length, 1, 'nothing else is writable');
 });
 

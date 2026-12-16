@@ -227,7 +227,10 @@ async function main() {
     const brief = start.out;
     const marker = U.readJSON(path.join(wt, '.devteam', 'task.json'));
     const gateCmds = [...(cfg.gates?.contracts || []), ...(cfg.gates?.fast || [])];
-    const allow = [...grants('write_file', [wt]), ...grants('read_file', [wt, runDir, path.join(root, '.team', 'context')])];
+    // A linked worktree keeps its git metadata in the main checkout's .git; without read access every git command fails
+    // in the sandbox, including checks that call git diff. It stays read-only: only the worktree gets a write grant.
+    const gitDir = U.tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], wt);
+    const allow = [...grants('write_file', [wt]), ...grants('read_file', [wt, runDir, path.join(root, '.team', 'context'), ...(gitDir ? [gitDir] : [])])];
     const feedback = flags['feedback-file'] && U.exists(flags['feedback-file']) ? U.readText(flags['feedback-file']) : '';
     const body = roleBody(marker.role, root);
     const commands = [];
